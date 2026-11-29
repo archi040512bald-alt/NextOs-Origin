@@ -39,6 +39,8 @@ object Prefs {
     const val ANIM_HEAVY = "anim_heavy"   // 0..100 → тяжесть 0..100%
     const val ANIM_SPEED = "anim_speed"   // 0..100 → ×0.5 … ×2.0 (50 = ×1.0)
     const val ANIM_RADIUS = "anim_radius" // 0..100 → скругление (50 = как на референсе)
+    const val ANIM_W = "anim_w"           // 0..100 → ширина карточки в момент появления, % (56 = как на референсе)
+    const val ANIM_H = "anim_h"           // 0..100 → высота карточки в момент появления, % (31 = как на референсе)
 
     private fun p(ctx: Context) = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
     fun get(ctx: Context, key: String, def: Boolean) = p(ctx).getBoolean(key, def)
@@ -294,7 +296,8 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
         key: String,
         def: Int,
         fmt: (Int) -> String,
-        seeks: MutableList<Triple<SeekBar, String, Int>>
+        seeks: MutableList<Triple<SeekBar, String, Int>>,
+        onChange: () -> Unit = {}
     ): View {
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -320,6 +323,7 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
                     value.text = fmt(p)
                     Prefs.setInt(context, key, p)
                     host.onSettingChanged()
+                    onChange()
                 }
 
                 override fun onStartTrackingTouch(s: SeekBar) {}
@@ -333,24 +337,38 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
 
     private fun animPage(): View = subPage("Анимации") {
         val seeks = ArrayList<Triple<SeekBar, String, Int>>()
+
+        // живой предпросмотр: перезапускается при любом изменении ползунков
+        val preview = AnimPreviewView(context)
+        val changed = { preview.refresh() }
+        addView(card(listOf(preview), tall = true), cardLp())
+
         addView(card(listOf(switchRow("Анимация запуска и закрытия приложений", Prefs.ANIM, true))), cardLp())
         addView(card(listOf(
             sliderRow(
                 "Пауза перед запуском", "Анимация проигрывается сразу, а само приложение откроется с задержкой",
-                Prefs.ANIM_PAUSE, 0, { "${it * 10} мс" }, seeks
+                Prefs.ANIM_PAUSE, 0, { "${it * 10} мс" }, seeks, changed
             ),
             sliderRow(
-                "Тяжесть анимации", "Больше инерции: движение «тяжёлое», как на дорогих устройствах",
-                Prefs.ANIM_HEAVY, 0, { "$it%" }, seeks
+                "Тяжесть анимации", "Инерция: медленный разгон и мягкое затухание. Размер карточки не меняется",
+                Prefs.ANIM_HEAVY, 0, { "$it%" }, seeks, changed
             ),
             sliderRow(
                 "Скорость анимации", "Быстрее или медленнее",
                 Prefs.ANIM_SPEED, 50,
-                { String.format(java.util.Locale.US, "×%.1f", Math.pow(2.0, (it - 50) / 50.0)) }, seeks
+                { String.format(java.util.Locale.US, "×%.1f", Math.pow(2.0, (it - 50) / 50.0)) }, seeks, changed
             ),
             sliderRow(
-                "Скругление углов", "Радиус углов карточки при открытии",
-                Prefs.ANIM_RADIUS, 50, { "$it%" }, seeks
+                "Скругление углов", "Радиус углов карточки, сохраняется и на весь экран",
+                Prefs.ANIM_RADIUS, 50, { "$it%" }, seeks, changed
+            ),
+            sliderRow(
+                "Ширина карточки", "Какую часть пути карточка уже прошла по ширине в момент появления",
+                Prefs.ANIM_W, 56, { "$it%" }, seeks, changed
+            ),
+            sliderRow(
+                "Высота карточки", "Какую часть пути карточка уже прошла по высоте в момент появления",
+                Prefs.ANIM_H, 31, { "$it%" }, seeks, changed
             )
         ), tall = true), cardLp())
         addView(card(listOf(actionRow("Сбросить настройки анимаций") {
