@@ -50,6 +50,10 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
     private var cardVisible = false
     private var iconScale = 1f
 
+    // с чего начинается закрытие: 1/-1 — с полного экрана, иначе — с текущего состояния карточки (отмена запуска)
+    private var closeW = 1f
+    private var closeH = -1f
+
     private val closeEase = PathInterpolator(0.3f, 0f, 0.2f, 1f)
 
     init {
@@ -59,6 +63,9 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
 
     val isShown2: Boolean get() = visibility == VISIBLE
     val running: Boolean get() = mode != Mode.NONE
+
+    /** Идёт анимация запуска (приложение ещё не стартовало). */
+    val opening: Boolean get() = mode == Mode.OPEN
 
     private val tick = object : Runnable {
         override fun run() {
@@ -100,7 +107,24 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
     fun close(toRect: RectF, bmp: Bitmap?) {
         from.set(toRect)
         icon = bmp
+        closeW = 1f
+        closeH = -1f
         begin(Mode.CLOSE) { hide() }
+    }
+
+    /**
+     * Отмена запуска (Home, «назад» или жест во время анимации): приложение НЕ стартует,
+     * карточка возвращается в иконку с того места, где была.
+     */
+    fun cancelOpen() {
+        if (mode != Mode.OPEN) return
+        if (!cardVisible) { // карточки ещё нет, только «вспухшая» иконка
+            hide()
+            return
+        }
+        closeW = ew
+        closeH = eh
+        begin(Mode.CLOSE) { hide() } // begin обнуляет отложенный запуск приложения
     }
 
     fun hide() {
@@ -148,8 +172,9 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
             Mode.CLOSE -> {
                 cardVisible = true
                 val v = (t / CLOSE_MS).coerceIn(0f, 1f)
-                ew = 1f - closeEase.getInterpolation(v)
-                eh = ew.pow(1.35f)
+                val k = 1f - closeEase.getInterpolation(v)
+                ew = closeW * k
+                eh = if (closeH < 0f) ew.pow(1.35f) else closeH * k
                 iconScale = if (t <= CLOSE_MS) 1f
                 else {
                     val s = ((t - CLOSE_MS) / SETTLE_MS).coerceIn(0f, 1f)
