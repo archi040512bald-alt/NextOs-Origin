@@ -1,6 +1,7 @@
 package com.example.pixellauncher
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -31,10 +32,6 @@ class AppIconView(
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
         setShadowLayer(4f, 0f, 1.5f, 0x66000000)
-        runCatching {
-            val fontId = ctx.resources.getIdentifier("origin_font", "font", ctx.packageName)
-            if (fontId != 0) typeface = ctx.resources.getFont(fontId)
-        }
     }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -109,6 +106,22 @@ class AppIconView(
         return super.onTouchEvent(e)
     }
 
+    /** Прямоугольник иконки в координатах экрана (для анимации запуска). */
+    private fun iconScreenRect(out: RectF) {
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        val s = width * ICON
+        val cx = loc[0] + width * scaleX / 2f
+        val cy = loc[1] + (if (showLabel) s * scaleY / 2f else height * scaleY / 2f)
+        out.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f)
+    }
+
+    override fun performClick(): Boolean {
+        iconScreenRect(LaunchSource.rect)
+        LaunchSource.icon = app.icon
+        return super.performClick()
+    }
+
     override fun setPressed(pressed: Boolean) {
         super.setPressed(pressed)
         val k = if (pressed) 0.92f else 1f
@@ -116,4 +129,10 @@ class AppIconView(
     }
 
     companion object { const val ICON = 0.655f }
+}
+
+/** Откуда последний раз запускали приложение (для анимаций запуска и закрытия). */
+object LaunchSource {
+    val rect = RectF()
+    var icon: Bitmap? = null
 }
