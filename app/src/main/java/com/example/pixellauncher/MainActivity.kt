@@ -1,12 +1,14 @@
 package com.example.pixellauncher
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,7 +26,9 @@ class MainActivity : Activity() {
 
     private lateinit var root: FrameLayout
     private lateinit var home: HomeLayout
+    private lateinit var launchAnim: LaunchAnimView
     private var overlay: FolderOverlay? = null
+    private var pendingClose = false
 
     private val reloadRunnable = Runnable {
         closeFolder()
@@ -56,6 +60,8 @@ class MainActivity : Activity() {
         root = FrameLayout(this)
         home = HomeLayout(this)
         root.addView(home, FrameLayout.LayoutParams(-1, -1))
+        launchAnim = LaunchAnimView(this)
+        root.addView(launchAnim, FrameLayout.LayoutParams(-1, -1)) // всегда поверх всего
         setContentView(root)
 
         home.onApp = ::launch
@@ -150,12 +156,43 @@ class MainActivity : Activity() {
     }
 
     private fun launch(a: AppInfo) {
+        if (launchAnim.isShown2) return // уже идёт запуск
+        val r = RectF(LaunchSource.rect)
+        if (r.isEmpty) {
+            startApp(a)
+            return
+        }
+        // иконка вырастает в карточку на весь экран, затем стартует приложение
+        launchAnim.open(r, a.icon) {
+            closeFolder()
+            startApp(a)
+        }
+    }
+
+    private fun startApp(a: AppInfo) {
         val i = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setClassName(a.pkg, a.cls)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        try { startActivity(i) } catch (_: Exception) {}
-        closeFolder()
+        try {
+            // без системной анимации: её заменяет наша карточка
+            startActivity(i, ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle())
+            pendingClose = true
+        } catch (_: Exception) {
+            launchAnim.hide()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // вернулись из приложения — карточка сжимается обратно в иконку
+        if (pendingClose) {
+            pendingClose = false
+            val r = RectF(LaunchSource.rect)
+            if (r.isEmpty) launchAnim.hide() else launchAnim.close(r, LaunchSource.icon)
+        } else if (launchAnim.isShown2 && !launchAnim.running) {
+            launchAnim.hide() // страховка: карточка не должна зависнуть поверх рабочего стола
+        }
     }
 
     private fun uninstall(a: AppInfo) {
@@ -186,7 +223,7 @@ class MainActivity : Activity() {
     private fun openFolder(f: FolderItem) {
         closeFolder()
         overlay = FolderOverlay(this, f, ::launch, ::closeFolder).also {
-            root.addView(it, FrameLayout.LayoutParams(-1, -1))
+            root.addView(it, 1, FrameLayout.LayoutParams(-1, -1)) // над рабочим столом, под анимацией
         }
     }
 
