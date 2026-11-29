@@ -183,6 +183,12 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        // ушли с экрана во время анимации запуска (недавние, жест и т.п.) — запуск отменяется
+        if (launchAnim.opening) launchAnim.hide()
+    }
+
     override fun onResume() {
         super.onResume()
         // вернулись из приложения — карточка сжимается обратно в иконку
@@ -234,6 +240,7 @@ class MainActivity : Activity() {
 
     private fun back() {
         when {
+            launchAnim.opening -> launchAnim.cancelOpen() // вышли во время запуска — не запускаем
             overlay != null -> closeFolder()
             home.editing -> home.exitEdit()
             else -> home.goToFirstPage()
