@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private var overlay: FolderOverlay? = null
     private var settings: SettingsView? = null
     private var pendingClose = false
+    private var pendingStart: Runnable? = null // отложенный запуск (настройка «Пауза перед запуском»)
 
     private val reloadRunnable = Runnable {
         closeFolder()
@@ -63,6 +64,7 @@ class MainActivity : Activity() {
         root.addView(home, FrameLayout.LayoutParams(-1, -1))
         launchAnim = LaunchAnimView(this)
         root.addView(launchAnim, FrameLayout.LayoutParams(-1, -1)) // всегда поверх всего
+        applyAnimPrefs()
         setContentView(root)
 
         home.onApp = ::launch
@@ -172,7 +174,18 @@ class MainActivity : Activity() {
         // иконка вырастает в карточку на весь экран, затем стартует приложение
         launchAnim.open(r, a.icon) {
             closeFolder()
-            startApp(a)
+            val pause = Prefs.getInt(this, Prefs.ANIM_PAUSE, 0) * 10L
+            if (pause <= 0L) {
+                startApp(a)
+            } else {
+                // карточка остаётся на экране, приложение откроется после паузы
+                val run = Runnable {
+                    pendingStart = null
+                    startApp(a)
+                }
+                pendingStart = run
+                home.postDelayed(run, pause)
+            }
         }
     }
 
@@ -194,12 +207,20 @@ class MainActivity : Activity() {
         super.onUserLeaveHint()
         // нажали Home/жест во время запуска — запуск отменяется, карточка сжимается обратно
         if (launchAnim.opening) launchAnim.cancelOpen()
+        if (pendingStart != null) { // вышли во время паузы перед запуском
+            cancelPendingStart()
+            launchAnim.close(RectF(LaunchSource.rect), LaunchSource.icon)
+        }
     }
 
     override fun onPause() {
         super.onPause()
         // ушли с экрана во время анимации запуска другим путём (недавние и т.п.)
         if (launchAnim.opening) launchAnim.cancelOpen()
+        if (pendingStart != null) {
+            cancelPendingStart()
+            launchAnim.hide()
+        }
     }
 
     override fun onResume() {
@@ -210,7 +231,7 @@ class MainActivity : Activity() {
             val r = RectF(LaunchSource.rect)
             if (r.isEmpty || !Prefs.get(this, Prefs.ANIM, true)) launchAnim.hide()
             else launchAnim.close(r, LaunchSource.icon)
-        } else if (launchAnim.isShown2 && !launchAnim.running) {
+        } else if (launchAnim.isShown2 && !launchAnim.running && pendingStart == null) {
             launchAnim.hide() // страховка: карточка не должна зависнуть поверх рабочего стола
         }
     }
@@ -277,8 +298,21 @@ class MainActivity : Activity() {
         c.isAppearanceLightNavigationBars = light
     }
 
+    private fun applyAnimPrefs() {
+        val sp = Prefs.getInt(this, Prefs.ANIM_SPEED, 50)
+        launchAnim.speed = Math.pow(2.0, (sp - 50) / 50.0).toFloat()
+        launchAnim.heavy = Prefs.getInt(this, Prefs.ANIM_HEAVY, 0) / 100f
+        launchAnim.radiusK = Prefs.getInt(this, Prefs.ANIM_RADIUS, 50) / 50f
+    }
+
+    private fun cancelPendingStart() {
+        pendingStart?.let { home.removeCallbacks(it) }
+        pendingStart = null
+    }
+
     private fun applyPrefs() {
         home.dockPlate = Prefs.get(this, Prefs.DOCK_PLATE, true)
+        applyAnimPrefs()
         home.invalidate()
     }
 
@@ -298,6 +332,10 @@ class MainActivity : Activity() {
         when {
             settings != null -> if (settings?.handleBack() != true) closeSettings()
             launchAnim.opening -> launchAnim.cancelOpen() // вышли во время запуска — не запускаем
+            pendingStart != null -> { // вышли во время паузы: приложение не запускаем
+                cancelPendingStart()
+                launchAnim.close(RectF(LaunchSource.rect), LaunchSource.icon)
+            }
             pendingClose && launchAnim.isShown2 && !launchAnim.running -> {
                 // вышли, пока приложение ещё грузится под полноэкранной карточкой
                 pendingClose = false
