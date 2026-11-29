@@ -5,9 +5,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -64,6 +65,9 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
     private val TEXT = Color.parseColor("#111111")
     private val GRAY = Color.parseColor("#8E8E93")
     private val DIV = Color.parseColor("#DADADF")
+    private val ABOUT_BG = Color.parseColor("#F1F1F9")
+    private val LABEL_GRAY = Color.parseColor("#8A8A98")
+    private val RED = Color.parseColor("#E5383B")
 
     private val statusH: Int = run {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
@@ -113,7 +117,7 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
 
     // ---- каркас страниц ----
 
-    private fun page(build: LinearLayout.() -> Unit): View {
+    private fun page(bg: Int = BG, build: LinearLayout.() -> Unit): View {
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, statusH + px(36f), 0, navH + px(48f))
@@ -122,7 +126,7 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
         return ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
-            setBackgroundColor(BG)
+            setBackgroundColor(bg)
             addView(col, ViewGroup.LayoutParams(-1, -2))
         }
     }
@@ -279,19 +283,83 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
         note("Иконка вырастает в карточку на весь экран и сжимается обратно при закрытии.")
     }
 
-    private fun aboutPage(): View = subPage("О телефоне") {
-        val ver = try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—"
-        } catch (_: Exception) {
-            "—"
+    /** Блок «красная метка + подпись + значение». */
+    private fun infoBlock(title: String, value: String, arrow: Boolean = false): LinearLayout {
+        val b = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val dm = resources.displayMetrics
-        addView(card(listOf(
-            infoRow("Устройство", "${Build.MANUFACTURER} ${Build.MODEL}"),
-            infoRow("Android", Build.VERSION.RELEASE),
-            infoRow("Экран", "${dm.widthPixels}×${dm.heightPixels}"),
-            infoRow("Версия лаунчера", ver)
-        )), cardLp())
+        top.addView(View(context).apply { setBackgroundColor(RED) }, lp(maxOf(2, px(3f)), px(24f)))
+        top.addView(label(title, 30f, LABEL_GRAY), lp(-2, -2).apply { leftMargin = px(14f) })
+        if (arrow) top.addView(label("›", 34f, LABEL_GRAY), lp(-2, -2).apply { leftMargin = px(8f) })
+        b.addView(top, lp(-2, -2))
+        b.addView(label(value, 38f, Color.parseColor("#1B1B1F")), lp(-2, -2).apply {
+            topMargin = px(8f)
+            leftMargin = px(17f)
+        })
+        return b
+    }
+
+    private fun LinearLayout.infoRow1(block: View) {
+        addView(block, lp(-1, -2).apply { setMargins(px(47f), 0, px(47f), px(54f)) })
+    }
+
+    private fun LinearLayout.infoRow2(left: View, right: View) {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(left, lp(0, -2, 1f))
+        row.addView(right, lp(0, -2, 1f))
+        addView(row, lp(-1, -2).apply { setMargins(px(47f), 0, px(47f), px(54f)) })
+    }
+
+    /** «О телефоне»: баннер nextOS, название устройства и характеристики телефона пользователя. */
+    private fun aboutPage(): View = page(ABOUT_BG) {
+        // шапка
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(28f), 0, px(28f), 0)
+        }
+        val back = ChevronView(context, left = true, colorInt = TEXT)
+        back.setOnClickListener { handleBack() }
+        head.addView(back, lp(px(44f), px(64f)))
+        head.addView(label("О телефоне", 40f, Color.parseColor("#26262B")), lp(-2, -2).apply { leftMargin = px(14f) })
+        addView(head, lp(-1, -2).apply { bottomMargin = px(34f) })
+
+        // баннер с версией
+        val bannerW = 768f - 94f
+        addView(
+            BannerView(context, NextOS.VERSION),
+            lp(-1, px(bannerW * 0.66f)).apply { setMargins(px(47f), 0, px(47f), px(44f)) }
+        )
+
+        // название устройства
+        addView(
+            label(DeviceInfo.deviceName(context), 72f, Color.parseColor("#1B1B1F")).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            },
+            lp(-1, -2).apply { setMargins(px(47f), 0, px(47f), px(40f)) }
+        )
+        addView(
+            View(context).apply { setBackgroundColor(Color.parseColor("#DDDDE6")) },
+            lp(-1, maxOf(1, (u * 1.5f).toInt())).apply { setMargins(px(47f), 0, px(47f), px(46f)) }
+        )
+
+        infoRow1(infoBlock("Название устройства", DeviceInfo.deviceName(context), arrow = true))
+        infoRow1(infoBlock("Процессор", DeviceInfo.processor()))
+        infoRow2(
+            infoBlock("Память телефона", DeviceInfo.storageTotal()),
+            infoBlock("ОЗУ", DeviceInfo.ram(context))
+        )
+        infoRow2(
+            infoBlock("Свободно в памяти", DeviceInfo.storageFree()),
+            infoBlock("Экран", DeviceInfo.screen(context))
+        )
+        infoRow2(
+            infoBlock("Ёмкость батареи", DeviceInfo.battery(context)),
+            infoBlock("Версия Android", DeviceInfo.android())
+        )
+        infoRow1(infoBlock("Версия nextOS", NextOS.VERSION))
     }
 
     private fun entries(): List<Entry> = listOf(
@@ -305,7 +373,9 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
         Entry("Анимации", 3) { animPage() },
         Entry("Анимация запуска приложений", 3) { animPage() },
         Entry("О телефоне", 4) { aboutPage() },
-        Entry("Версия лаунчера", 4) { aboutPage() }
+        Entry("Процессор", 4) { aboutPage() },
+        Entry("Память телефона", 4) { aboutPage() },
+        Entry("Версия nextOS", 4) { aboutPage() }
     )
 
     private fun mainPage(): View = page {
@@ -546,5 +616,100 @@ private class SearchIconView(ctx: Context) : View(ctx) {
         p.strokeWidth = w * 0.09f
         c.drawCircle(w * 0.42f, w * 0.42f, w * 0.3f, p)
         c.drawLine(w * 0.64f, w * 0.64f, w * 0.88f, w * 0.88f, p)
+    }
+}
+
+/** Баннер «nextOS 1.0.0» с градиентом оранжевый → розовый. */
+private class BannerView(ctx: Context, private val version: String) : View(ctx) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.WHITE
+    }
+    private val red = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        color = Color.parseColor("#E5383B")
+    }
+    private val tNext = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    private val tOs = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    }
+    private val tVer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    private val clip = Path()
+    private val rect = RectF()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        clip.reset()
+        rect.set(0f, 0f, w, h)
+        clip.addRoundRect(rect, w * 0.07f, w * 0.07f, Path.Direction.CW)
+        c.clipPath(clip)
+
+        // основа: оранжевый → персиковый
+        fill.shader = LinearGradient(
+            0f, 0f, w, h,
+            intArrayOf(Color.parseColor("#E0701C"), Color.parseColor("#F0933A"), Color.parseColor("#F8C98E")),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawRect(rect, fill)
+        // розовое свечение в левом нижнем углу
+        fill.shader = RadialGradient(
+            0f, h, w * 0.8f,
+            Color.parseColor("#E6C2306F"), Color.parseColor("#00C2306F"), Shader.TileMode.CLAMP
+        )
+        c.drawRect(rect, fill)
+        // светлое пятно справа
+        fill.shader = RadialGradient(
+            w * 0.92f, h * 0.55f, w * 0.5f,
+            Color.parseColor("#CCFFF1D6"), Color.parseColor("#00FFF1D6"), Shader.TileMode.CLAMP
+        )
+        c.drawRect(rect, fill)
+        fill.shader = null
+        // тонкие дуги
+        arc.strokeWidth = w * 0.012f
+        arc.alpha = 90
+        c.drawCircle(w * 1.05f, h * 0.45f, w * 0.52f, arc)
+        arc.alpha = 55
+        c.drawCircle(w * 1.05f, h * 0.45f, w * 0.58f, arc)
+
+        // логотип: next (жирный) + OS (тонкий) + версия (жирная)
+        var sNext = w * 0.157f
+        var sSmall = w * 0.107f
+        tNext.textSize = sNext
+        tOs.textSize = sSmall
+        tVer.textSize = sSmall
+        val gap = w * 0.03f
+        var total = tNext.measureText("next") + gap * 0.4f + tOs.measureText("OS") + gap + tVer.measureText(version)
+        if (total > w * 0.86f) { // не вылезаем за края
+            val k = w * 0.86f / total
+            sNext *= k
+            sSmall *= k
+            tNext.textSize = sNext
+            tOs.textSize = sSmall
+            tVer.textSize = sSmall
+            total *= k
+        }
+        val base = h * 0.54f
+        var x = (w - total) / 2f
+        c.drawText("next", x, base, tNext)
+        // красная дуга под «x»
+        val wNe = tNext.measureText("ne")
+        val wX = tNext.measureText("x")
+        red.strokeWidth = w * 0.014f
+        rect.set(x + wNe + wX / 2f - w * 0.05f, base - w * 0.02f, x + wNe + wX / 2f + w * 0.05f, base + w * 0.07f)
+        c.drawArc(rect, 20f, 140f, false, red)
+        x += tNext.measureText("next") + gap * 0.4f
+        c.drawText("OS", x, base, tOs)
+        x += tOs.measureText("OS") + gap
+        c.drawText(version, x, base, tVer)
     }
 }
