@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var home: HomeLayout
     private lateinit var launchAnim: LaunchAnimView
     private var overlay: FolderOverlay? = null
+    private var settings: SettingsView? = null
     private var pendingClose = false
 
     private val reloadRunnable = Runnable {
@@ -70,6 +71,7 @@ class MainActivity : Activity() {
         home.onBlur = { r -> if (Build.VERSION.SDK_INT >= 31) window.setBackgroundBlurRadius(r) }
         home.onAction = ::onEditAction
         home.onUninstall = ::uninstall
+        home.dockPlate = Prefs.get(this, Prefs.DOCK_PLATE, true)
 
         loadApps()
         loadBackdrop()
@@ -157,6 +159,11 @@ class MainActivity : Activity() {
 
     private fun launch(a: AppInfo) {
         if (launchAnim.isShown2) return // уже идёт запуск
+        if (!Prefs.get(this, Prefs.ANIM, true)) { // анимации выключены в настройках
+            closeFolder()
+            startApp(a)
+            return
+        }
         val r = RectF(LaunchSource.rect)
         if (r.isEmpty) {
             startApp(a)
@@ -201,7 +208,8 @@ class MainActivity : Activity() {
         if (pendingClose) {
             pendingClose = false
             val r = RectF(LaunchSource.rect)
-            if (r.isEmpty) launchAnim.hide() else launchAnim.close(r, LaunchSource.icon)
+            if (r.isEmpty || !Prefs.get(this, Prefs.ANIM, true)) launchAnim.hide()
+            else launchAnim.close(r, LaunchSource.icon)
         } else if (launchAnim.isShown2 && !launchAnim.running) {
             launchAnim.hide() // страховка: карточка не должна зависнуть поверх рабочего стола
         }
@@ -220,16 +228,58 @@ class MainActivity : Activity() {
             0 -> Toast.makeText(this, "Комплект — скоро", Toast.LENGTH_SHORT).show()
             1 -> Toast.makeText(this, "Куб настройки — скоро", Toast.LENGTH_SHORT).show()
             2 -> Toast.makeText(this, "Куб взаимодействия — скоро", Toast.LENGTH_SHORT).show()
-            else -> AlertDialog.Builder(this)
-                .setTitle("Настройки")
-                .setItems(arrayOf<CharSequence>("Обои лаунчера", "Лаунчер по умолчанию")) { _, which ->
-                    if (which == 0) pickWallpaper()
-                    else try {
-                        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-                    } catch (_: Exception) {}
-                }
-                .show()
+            else -> openSettings()
         }
+    }
+
+    // ---- экран настроек ----
+
+    private fun openSettings() {
+        if (settings != null) return
+        val v = SettingsView(this, object : SettingsView.Host {
+            override fun pickWallpaper() = this@MainActivity.pickWallpaper()
+
+            override fun resetLayout() {
+                LayoutStore.clear(this@MainActivity)
+                loadApps()
+                Toast.makeText(this@MainActivity, "Расположение сброшено", Toast.LENGTH_SHORT).show()
+            }
+
+            override fun openLocale() {
+                try { startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS)) } catch (_: Exception) {}
+            }
+
+            override fun openHomeSettings() {
+                try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (_: Exception) {}
+            }
+
+            override fun onSettingChanged() = applyPrefs()
+        })
+        settings = v
+        root.addView(v, root.indexOfChild(launchAnim), FrameLayout.LayoutParams(-1, -1))
+        setLightBars(true) // светлый фон — тёмные значки в статус-баре
+        v.alpha = 0f
+        v.translationY = resources.displayMetrics.heightPixels * 0.04f
+        v.animate().alpha(1f).translationY(0f).setDuration(240).start()
+    }
+
+    private fun closeSettings() {
+        val v = settings ?: return
+        settings = null
+        setLightBars(false)
+        v.animate().alpha(0f).translationY(resources.displayMetrics.heightPixels * 0.03f)
+            .setDuration(180).withEndAction { root.removeView(v) }.start()
+    }
+
+    private fun setLightBars(light: Boolean) {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        c.isAppearanceLightStatusBars = light
+        c.isAppearanceLightNavigationBars = light
+    }
+
+    private fun applyPrefs() {
+        home.dockPlate = Prefs.get(this, Prefs.DOCK_PLATE, true)
+        home.invalidate()
     }
 
     private fun openFolder(f: FolderItem) {
@@ -246,6 +296,7 @@ class MainActivity : Activity() {
 
     private fun back() {
         when {
+            settings != null -> if (settings?.handleBack() != true) closeSettings()
             launchAnim.opening -> launchAnim.cancelOpen() // вышли во время запуска — не запускаем
             pendingClose && launchAnim.isShown2 && !launchAnim.running -> {
                 // вышли, пока приложение ещё грузится под полноэкранной карточкой
@@ -263,6 +314,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        closeSettings() // Home закрывает экран настроек целиком
         back() // нажатие Home
     }
 }
