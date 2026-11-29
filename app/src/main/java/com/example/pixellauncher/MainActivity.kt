@@ -183,10 +183,16 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // нажали Home/жест во время запуска — запуск отменяется, карточка сжимается обратно
+        if (launchAnim.opening) launchAnim.cancelOpen()
+    }
+
     override fun onPause() {
         super.onPause()
-        // ушли с экрана во время анимации запуска (недавние, жест и т.п.) — запуск отменяется
-        if (launchAnim.opening) launchAnim.hide()
+        // ушли с экрана во время анимации запуска другим путём (недавние и т.п.)
+        if (launchAnim.opening) launchAnim.cancelOpen()
     }
 
     override fun onResume() {
@@ -241,6 +247,11 @@ class MainActivity : Activity() {
     private fun back() {
         when {
             launchAnim.opening -> launchAnim.cancelOpen() // вышли во время запуска — не запускаем
+            pendingClose && launchAnim.isShown2 && !launchAnim.running -> {
+                // вышли, пока приложение ещё грузится под полноэкранной карточкой
+                pendingClose = false
+                launchAnim.close(RectF(LaunchSource.rect), LaunchSource.icon)
+            }
             overlay != null -> closeFolder()
             home.editing -> home.exitEdit()
             else -> home.goToFirstPage()
