@@ -41,6 +41,7 @@ class HomeLayout(ctx: Context) : ViewGroup(ctx) {
     var onBlur: (Int) -> Unit = {}
     var onAction: (Int) -> Unit = {}
     var onUninstall: (AppInfo) -> Unit = {}
+    var dockPlate = true // фон под доком (настройка «Док панель»)
 
     private var items = ArrayList<Item>()
     private var dock = ArrayList<AppInfo>()
@@ -565,7 +566,7 @@ class HomeLayout(ctx: Context) : ViewGroup(ctx) {
 
         // плашки папок и док (размытые обои)
         drawFolderPlates(c)
-        if (fade > 0f) Backdrop.drawPlate(c, dockRect, dockRect, dockRect.height() * 0.27f, fade)
+        if (fade > 0f && dockPlate) Backdrop.drawPlate(c, dockRect, dockRect, dockRect.height() * 0.27f, fade)
 
         // подсветка цели перетаскивания
         highlight?.let { c.drawRoundRect(it, it.width() * 0.14f, it.width() * 0.14f, hlPaint) }

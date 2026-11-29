@@ -1,0 +1,550 @@
+package com.example.pixellauncher
+
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import kotlin.math.min
+
+/** Простые настройки лаунчера (SharedPreferences). */
+object Prefs {
+    const val ANIM = "anim_launch"
+    const val DOCK_PLATE = "dock_plate"
+
+    private fun p(ctx: Context) = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+    fun get(ctx: Context, key: String, def: Boolean) = p(ctx).getBoolean(key, def)
+    fun set(ctx: Context, key: String, v: Boolean) = p(ctx).edit().putBoolean(key, v).apply()
+}
+
+/**
+ * Экран «Настройки»: большой заголовок, поиск, карточки с цветными иконками.
+ * Открывается из меню режима редактирования (кнопка «Настройки»).
+ * Размеры заданы в долях ширины экрана (эталон 768 px).
+ */
+class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
+
+    interface Host {
+        fun pickWallpaper()
+        fun resetLayout()
+        fun openLocale()
+        fun openHomeSettings()
+        fun onSettingChanged()
+    }
+
+    private class Entry(val title: String, val kind: Int, val page: () -> View)
+
+    private val u = resources.displayMetrics.widthPixels / 768f
+    private val stack = ArrayList<View>()
+
+    private val BG = Color.parseColor("#F8F9FC")
+    private val CARD = Color.parseColor("#EFEFF4")
+    private val PILL = Color.parseColor("#E9E9EF")
+    private val TEXT = Color.parseColor("#111111")
+    private val GRAY = Color.parseColor("#8E8E93")
+    private val DIV = Color.parseColor("#DADADF")
+
+    private val statusH: Int = run {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) resources.getDimensionPixelSize(id) else (24 * resources.displayMetrics.density).toInt()
+    }
+    private val navH: Int = run {
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    init {
+        setBackgroundColor(BG)
+        isClickable = true
+        val first = mainPage()
+        stack.add(first)
+        addView(first, LayoutParams(-1, -1))
+    }
+
+    private fun px(v: Float) = (v * u).toInt()
+
+    private fun lp(w: Int, h: Int) = LinearLayout.LayoutParams(w, h)
+
+    private fun cardLp() = lp(-1, -2).apply { setMargins(px(44f), 0, px(44f), px(34f)) }
+
+    // ---- навигация ----
+
+    /** true — обработали сами (вернулись на уровень выше), false — экран нужно закрыть. */
+    fun handleBack(): Boolean {
+        if (stack.size <= 1) return false
+        val top = stack.removeAt(stack.size - 1)
+        val prev = stack.last()
+        val w = width.toFloat().coerceAtLeast(resources.displayMetrics.widthPixels.toFloat())
+        top.animate().translationX(w).setDuration(220).withEndAction { removeView(top) }.start()
+        prev.animate().translationX(0f).setDuration(220).start()
+        return true
+    }
+
+    private fun push(v: View) {
+        val prev = stack.lastOrNull()
+        stack.add(v)
+        addView(v, LayoutParams(-1, -1))
+        val w = width.toFloat().coerceAtLeast(resources.displayMetrics.widthPixels.toFloat())
+        v.translationX = w
+        v.animate().translationX(0f).setDuration(260).setInterpolator(DecelerateInterpolator()).start()
+        prev?.animate()?.translationX(-w * 0.25f)?.setDuration(260)?.start()
+    }
+
+    // ---- каркас страниц ----
+
+    private fun page(build: LinearLayout.() -> Unit): View {
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, statusH + px(36f), 0, navH + px(48f))
+            build()
+        }
+        return ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            setBackgroundColor(BG)
+            addView(col, ViewGroup.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun label(text: String, sizeU: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(context).apply {
+            this.text = text
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, sizeU * u)
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+
+    private fun card(rows: List<View>): LinearLayout {
+        val c = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(CARD)
+                cornerRadius = px(36f).toFloat()
+            }
+            clipToOutline = true
+        }
+        rows.forEachIndexed { i, r ->
+            if (i > 0) {
+                val d = View(context).apply { setBackgroundColor(DIV) }
+                c.addView(d, lp(-1, maxOf(1, (u * 1.5f).toInt())).apply { leftMargin = px(120f) })
+            }
+            c.addView(r, lp(-1, px(117f)))
+        }
+        return c
+    }
+
+    private fun pressable(v: View) {
+        val ta = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+        v.background = ta.getDrawable(0)
+        ta.recycle()
+        v.isClickable = true
+    }
+
+    // ---- строки ----
+
+    /** Строка главного меню: цветной значок, название, стрелка. */
+    private fun mainRow(kind: Int, title: String, onClick: () -> Unit): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(18f), 0, px(28f), 0)
+        }
+        pressable(row)
+        row.addView(BadgeIconView(context, kind), lp(px(84f), px(84f)))
+        row.addView(label(title, 40f, TEXT), lp(0, -2, 1f).apply { leftMargin = px(20f) })
+        row.addView(ChevronView(context), lp(px(30f), px(40f)))
+        row.setOnClickListener { onClick() }
+        return row
+    }
+
+    private fun lp(w: Int, h: Int, weight: Float) = LinearLayout.LayoutParams(w, h, weight)
+
+    private fun actionRow(title: String, onClick: () -> Unit): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(32f), 0, px(28f), 0)
+        }
+        pressable(row)
+        row.addView(label(title, 38f, TEXT), lp(0, -2, 1f))
+        row.addView(ChevronView(context), lp(px(30f), px(40f)))
+        row.setOnClickListener { onClick() }
+        return row
+    }
+
+    private fun infoRow(title: String, value: String): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(32f), 0, px(32f), 0)
+        }
+        row.addView(label(title, 38f, TEXT), lp(0, -2, 1f))
+        row.addView(label(value, 34f, GRAY).apply { gravity = Gravity.END }, lp(0, -2, 1f))
+        return row
+    }
+
+    private fun switchRow(title: String, key: String, def: Boolean): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(32f), 0, px(28f), 0)
+        }
+        pressable(row)
+        val sw = Switch(context).apply {
+            isChecked = Prefs.get(context, key, def)
+            setOnCheckedChangeListener { _, v ->
+                Prefs.set(context, key, v)
+                host.onSettingChanged()
+            }
+        }
+        row.addView(label(title, 38f, TEXT), lp(0, -2, 1f))
+        row.addView(sw, lp(-2, -2))
+        row.setOnClickListener { sw.toggle() }
+        return row
+    }
+
+    private fun LinearLayout.note(text: String) {
+        addView(
+            label(text, 30f, GRAY),
+            lp(-1, -2).apply { setMargins(px(64f), 0, px(64f), px(30f)) }
+        )
+    }
+
+    /** Подстраница: стрелка назад + заголовок. */
+    private fun subPage(title: String, build: LinearLayout.() -> Unit): View = page {
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(28f), 0, px(28f), 0)
+        }
+        val back = ChevronView(context, left = true, colorInt = TEXT)
+        back.setOnClickListener { handleBack() }
+        head.addView(back, lp(px(44f), px(64f)))
+        head.addView(label(title, 62f, TEXT, bold = true), lp(-2, -2).apply { leftMargin = px(14f) })
+        addView(head, lp(-1, -2).apply { bottomMargin = px(30f) })
+        build()
+    }
+
+    // ---- страницы ----
+
+    private fun desktopPage(): View = subPage("Рабочий стол") {
+        addView(card(listOf(
+            actionRow("Обои лаунчера") { host.pickWallpaper() },
+            actionRow("Сбросить расположение иконок") {
+                AlertDialog.Builder(context)
+                    .setTitle("Сбросить расположение?")
+                    .setMessage("Иконки и папки вернутся на свои места по умолчанию.")
+                    .setPositiveButton("Сбросить") { _, _ -> host.resetLayout() }
+                    .setNegativeButton("Отмена", null)
+                    .show()
+            },
+            actionRow("Лаунчер по умолчанию") { host.openHomeSettings() }
+        )), cardLp())
+        note("Обои лаунчера нужны, чтобы фон папок и дока был размытым.")
+    }
+
+    private fun dockPage(): View = subPage("Док панель") {
+        addView(card(listOf(switchRow("Фон дока", Prefs.DOCK_PLATE, true))), cardLp())
+        note("Размытая плашка под иконками дока. Иконки можно переносить в док долгим нажатием.")
+    }
+
+    private fun langPage(): View = subPage("Язык") {
+        addView(card(listOf(actionRow("Язык системы") { host.openLocale() })), cardLp())
+        note("Лаунчер использует язык, выбранный в системе.")
+    }
+
+    private fun animPage(): View = subPage("Анимации") {
+        addView(card(listOf(switchRow("Анимация запуска и закрытия приложений", Prefs.ANIM, true))), cardLp())
+        note("Иконка вырастает в карточку на весь экран и сжимается обратно при закрытии.")
+    }
+
+    private fun aboutPage(): View = subPage("О телефоне") {
+        val ver = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—"
+        } catch (_: Exception) {
+            "—"
+        }
+        val dm = resources.displayMetrics
+        addView(card(listOf(
+            infoRow("Устройство", "${Build.MANUFACTURER} ${Build.MODEL}"),
+            infoRow("Android", Build.VERSION.RELEASE),
+            infoRow("Экран", "${dm.widthPixels}×${dm.heightPixels}"),
+            infoRow("Версия лаунчера", ver)
+        )), cardLp())
+    }
+
+    private fun entries(): List<Entry> = listOf(
+        Entry("Рабочий стол", 0) { desktopPage() },
+        Entry("Обои лаунчера", 0) { desktopPage() },
+        Entry("Сбросить расположение иконок", 0) { desktopPage() },
+        Entry("Док панель", 1) { dockPage() },
+        Entry("Фон дока", 1) { dockPage() },
+        Entry("Язык", 2) { langPage() },
+        Entry("Язык системы", 2) { langPage() },
+        Entry("Анимации", 3) { animPage() },
+        Entry("Анимация запуска приложений", 3) { animPage() },
+        Entry("О телефоне", 4) { aboutPage() },
+        Entry("Версия лаунчера", 4) { aboutPage() }
+    )
+
+    private fun mainPage(): View = page {
+        addView(
+            label("Настройки", 76f, TEXT, bold = true),
+            lp(-1, -2).apply { setMargins(px(48f), 0, px(48f), px(26f)) }
+        )
+
+        // поиск
+        val edit = EditText(context).apply {
+            hint = "Поиск в настройках"
+            setHintTextColor(GRAY)
+            setTextColor(TEXT)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 38f * u)
+            background = null
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT
+            setPadding(0, 0, 0, 0)
+        }
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(30f), 0, px(30f), 0)
+            background = GradientDrawable().apply {
+                setColor(PILL)
+                cornerRadius = px(60f).toFloat()
+            }
+        }
+        box.addView(SearchIconView(context), lp(px(40f), px(40f)))
+        box.addView(edit, lp(0, -1, 1f).apply { leftMargin = px(18f) })
+        addView(box, lp(-1, px(85f)).apply { setMargins(px(44f), 0, px(44f), px(36f)) })
+
+        // основные группы
+        val groups = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        groups.addView(card(listOf(
+            mainRow(0, "Рабочий стол") { push(desktopPage()) },
+            mainRow(1, "Док панель") { push(dockPage()) }
+        )), cardLp())
+        groups.addView(card(listOf(
+            mainRow(2, "Язык") { push(langPage()) },
+            mainRow(3, "Анимации") { push(animPage()) }
+        )), cardLp())
+        groups.addView(card(listOf(
+            mainRow(4, "О телефоне") { push(aboutPage()) }
+        )), cardLp())
+        addView(groups, lp(-1, -2))
+
+        // результаты поиска
+        val results = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        addView(results, lp(-1, -2))
+
+        edit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val q = s?.toString()?.trim().orEmpty()
+                results.removeAllViews()
+                if (q.isEmpty()) {
+                    groups.visibility = View.VISIBLE
+                    results.visibility = View.GONE
+                    return
+                }
+                groups.visibility = View.GONE
+                results.visibility = View.VISIBLE
+                val hits = entries().filter { it.title.contains(q, ignoreCase = true) }
+                if (hits.isEmpty()) {
+                    results.addView(
+                        label("Ничего не найдено", 36f, GRAY),
+                        lp(-1, -2).apply { setMargins(px(64f), px(20f), px(64f), 0) }
+                    )
+                } else {
+                    results.addView(card(hits.map { e -> mainRow(e.kind, e.title) { push(e.page()) } }), cardLp())
+                }
+            }
+        })
+    }
+}
+
+/** Цветной круглый значок с белым рисунком. */
+private class BadgeIconView(ctx: Context, private val kind: Int) : View(ctx) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tintStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    private val rect = RectF()
+    private val path = Path()
+
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null) } // нужно для мягкой тени на старых Android
+
+    private fun rr(l: Float, t: Float, r: Float, b: Float, rad: Float, p: Paint, c: Canvas) {
+        rect.set(l, t, r, b)
+        c.drawRoundRect(rect, rad, rad, p)
+    }
+
+    private fun star(c: Canvas, x: Float, y: Float, r: Float) {
+        path.reset()
+        path.moveTo(x, y - r)
+        path.quadTo(x, y, x + r, y)
+        path.quadTo(x, y, x, y + r)
+        path.quadTo(x, y, x - r, y)
+        path.quadTo(x, y, x, y - r)
+        path.close()
+        c.drawPath(path, white)
+    }
+
+    override fun onDraw(c: Canvas) {
+        val s = min(width, height).toFloat()
+        val cx = width / 2f
+        val cy = height / 2f
+        val k = s * 0.42f // радиус круга
+        val (c1, c2) = COLORS[kind]
+        fill.shader = LinearGradient(cx - k, cy - k, cx + k, cy + k, c1, c2, Shader.TileMode.CLAMP)
+        fill.setShadowLayer(s * 0.12f, 0f, s * 0.06f, (c2 and 0x00FFFFFF) or 0x66000000)
+        c.drawCircle(cx, cy, k, fill)
+        fill.clearShadowLayer()
+
+        when (kind) {
+            0 -> { // рабочий стол: 4 плитки
+                val t = 0.52f * k
+                val g = 0.1f * k
+                val x0 = cx - t - g / 2f
+                val y0 = cy - t - g / 2f
+                white.alpha = 255
+                rr(x0, y0, x0 + t, y0 + t, 0.14f * k, white, c)
+                white.alpha = 200
+                rr(x0 + t + g, y0, x0 + 2 * t + g, y0 + t, 0.14f * k, white, c)
+                rr(x0, y0 + t + g, x0 + t, y0 + 2 * t + g, 0.14f * k, white, c)
+                tint.color = Color.parseColor("#FF9A5C")
+                rr(x0 + t + g, y0 + t + g, x0 + 2 * t + g, y0 + 2 * t + g, 0.14f * k, tint, c)
+                white.alpha = 255
+            }
+            1 -> { // док: плашка с тремя точками
+                white.alpha = 235
+                rr(cx - 0.72f * k, cy - 0.3f * k, cx + 0.72f * k, cy + 0.3f * k, 0.3f * k, white, c)
+                white.alpha = 255
+                tint.color = Color.parseColor("#1FA588")
+                for (dx in floatArrayOf(-0.36f, 0f, 0.36f)) c.drawCircle(cx + dx * k, cy, 0.11f * k, tint)
+            }
+            2 -> { // язык: глобус и плитка с буквой A
+                val gx = cx - 0.08f * k
+                val gy = cy - 0.08f * k
+                stroke.strokeWidth = 0.09f * k
+                c.drawCircle(gx, gy, 0.55f * k, stroke)
+                rect.set(gx - 0.24f * k, gy - 0.55f * k, gx + 0.24f * k, gy + 0.55f * k)
+                c.drawOval(rect, stroke)
+                c.drawLine(gx - 0.55f * k, gy, gx + 0.55f * k, gy, stroke)
+                rr(cx + 0.22f * k, cy + 0.2f * k, cx + 0.78f * k, cy + 0.78f * k, 0.14f * k, white, c)
+                text.color = Color.parseColor("#4A4FD8")
+                text.textSize = 0.5f * k
+                c.drawText("A", cx + 0.5f * k, cy + 0.49f * k - (text.ascent() + text.descent()) / 2f, text)
+            }
+            3 -> { // анимации: волшебная палочка и искры
+                stroke.strokeWidth = 0.17f * k
+                c.drawLine(cx - 0.5f * k, cy + 0.5f * k, cx + 0.28f * k, cy - 0.28f * k, stroke)
+                star(c, cx + 0.42f * k, cy - 0.46f * k, 0.26f * k)
+                star(c, cx + 0.58f * k, cy + 0.05f * k, 0.14f * k)
+                star(c, cx - 0.05f * k, cy - 0.6f * k, 0.14f * k)
+            }
+            else -> { // о телефоне: телефон с буквой i
+                rr(cx - 0.32f * k, cy - 0.58f * k, cx + 0.32f * k, cy + 0.58f * k, 0.14f * k, white, c)
+                tint.color = Color.parseColor("#2FA4C9")
+                c.drawCircle(cx, cy - 0.25f * k, 0.07f * k, tint)
+                tintStroke.color = Color.parseColor("#2FA4C9")
+                tintStroke.strokeWidth = 0.12f * k
+                c.drawLine(cx, cy - 0.08f * k, cx, cy + 0.3f * k, tintStroke)
+            }
+        }
+    }
+
+    private companion object {
+        val COLORS = arrayOf(
+            Color.parseColor("#4FC3F7") to Color.parseColor("#1E88E5"),
+            Color.parseColor("#4DD0A7") to Color.parseColor("#1FA588"),
+            Color.parseColor("#7C6CF2") to Color.parseColor("#4A4FD8"),
+            Color.parseColor("#FFA64D") to Color.parseColor("#FF5E8A"),
+            Color.parseColor("#5DD6C8") to Color.parseColor("#2FA4C9")
+        )
+    }
+}
+
+/** Стрелка › (или ‹ при left = true). */
+private class ChevronView(
+    ctx: Context,
+    private val left: Boolean = false,
+    colorInt: Int = Color.parseColor("#B4B6C0")
+) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = colorInt
+    }
+    private val path = Path()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        p.strokeWidth = w * 0.14f
+        path.reset()
+        if (!left) {
+            path.moveTo(w * 0.3f, h * 0.2f)
+            path.lineTo(w * 0.7f, h * 0.5f)
+            path.lineTo(w * 0.3f, h * 0.8f)
+        } else {
+            path.moveTo(w * 0.7f, h * 0.2f)
+            path.lineTo(w * 0.3f, h * 0.5f)
+            path.lineTo(w * 0.7f, h * 0.8f)
+        }
+        c.drawPath(path, p)
+    }
+}
+
+/** Лупа в строке поиска. */
+private class SearchIconView(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        color = Color.parseColor("#8E8E93")
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        p.strokeWidth = w * 0.09f
+        c.drawCircle(w * 0.42f, w * 0.42f, w * 0.3f, p)
+        c.drawLine(w * 0.64f, w * 0.64f, w * 0.88f, w * 0.88f, p)
+    }
+}

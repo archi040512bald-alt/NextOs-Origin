@@ -10,6 +10,11 @@ object LayoutStore {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
+    /** Сбрасывает сохранённое расположение (при следующей загрузке будет раскладка по умолчанию). */
+    fun clear(ctx: Context) {
+        prefs(ctx).edit().remove(KEY).apply()
+    }
+
     fun save(ctx: Context, items: List<Item>, dock: List<AppInfo>) {
         val arr = JSONArray()
         for (item in items) {
