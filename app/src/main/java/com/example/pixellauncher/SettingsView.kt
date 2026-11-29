@@ -2,6 +2,7 @@ package com.example.pixellauncher
 
 import android.app.AlertDialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -25,6 +26,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import kotlin.math.min
@@ -33,10 +35,16 @@ import kotlin.math.min
 object Prefs {
     const val ANIM = "anim_launch"
     const val DOCK_PLATE = "dock_plate"
+    const val ANIM_PAUSE = "anim_pause"   // 0..100 → 0..1000 мс
+    const val ANIM_HEAVY = "anim_heavy"   // 0..100 → тяжесть 0..100%
+    const val ANIM_SPEED = "anim_speed"   // 0..100 → ×0.5 … ×2.0 (50 = ×1.0)
+    const val ANIM_RADIUS = "anim_radius" // 0..100 → скругление (50 = как на референсе)
 
     private fun p(ctx: Context) = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
     fun get(ctx: Context, key: String, def: Boolean) = p(ctx).getBoolean(key, def)
     fun set(ctx: Context, key: String, v: Boolean) = p(ctx).edit().putBoolean(key, v).apply()
+    fun getInt(ctx: Context, key: String, def: Int) = p(ctx).getInt(key, def)
+    fun setInt(ctx: Context, key: String, v: Int) = p(ctx).edit().putInt(key, v).apply()
 }
 
 /**
@@ -68,6 +76,7 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
     private val ABOUT_BG = Color.parseColor("#F1F1F9")
     private val LABEL_GRAY = Color.parseColor("#8A8A98")
     private val RED = Color.parseColor("#E5383B")
+    private val ACCENT = Color.parseColor("#1E88E5")
 
     private val statusH: Int = run {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
@@ -139,7 +148,7 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
-    private fun card(rows: List<View>): LinearLayout {
+    private fun card(rows: List<View>, tall: Boolean = false): LinearLayout {
         val c = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
@@ -153,7 +162,7 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
                 val d = View(context).apply { setBackgroundColor(DIV) }
                 c.addView(d, lp(-1, maxOf(1, (u * 1.5f).toInt())).apply { leftMargin = px(120f) })
             }
-            c.addView(r, lp(-1, px(117f)))
+            c.addView(r, lp(-1, if (tall) -2 else px(117f)))
         }
         return c
     }
@@ -278,8 +287,75 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
         note("Лаунчер использует язык, выбранный в системе.")
     }
 
+    /** Строка с ползунком 0..100: название, пояснение, значение справа. */
+    private fun sliderRow(
+        title: String,
+        sub: String,
+        key: String,
+        def: Int,
+        fmt: (Int) -> String,
+        seeks: MutableList<Triple<SeekBar, String, Int>>
+    ): View {
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(32f), px(26f), px(32f), px(22f))
+        }
+        val value = label(fmt(Prefs.getInt(context, key, def)), 34f, GRAY)
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(label(title, 38f, TEXT), lp(0, -2, 1f))
+        head.addView(value, lp(-2, -2))
+        col.addView(head, lp(-1, -2))
+        col.addView(label(sub, 28f, GRAY), lp(-1, -2).apply { topMargin = px(4f) })
+
+        val sb = SeekBar(context).apply {
+            max = 100
+            progress = Prefs.getInt(context, key, def)
+            progressTintList = ColorStateList.valueOf(ACCENT)
+            thumbTintList = ColorStateList.valueOf(ACCENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                    value.text = fmt(p)
+                    Prefs.setInt(context, key, p)
+                    host.onSettingChanged()
+                }
+
+                override fun onStartTrackingTouch(s: SeekBar) {}
+                override fun onStopTrackingTouch(s: SeekBar) {}
+            })
+        }
+        col.addView(sb, lp(-1, -2).apply { topMargin = px(14f) })
+        seeks.add(Triple(sb, key, def))
+        return col
+    }
+
     private fun animPage(): View = subPage("Анимации") {
+        val seeks = ArrayList<Triple<SeekBar, String, Int>>()
         addView(card(listOf(switchRow("Анимация запуска и закрытия приложений", Prefs.ANIM, true))), cardLp())
+        addView(card(listOf(
+            sliderRow(
+                "Пауза перед запуском", "Анимация проигрывается сразу, а само приложение откроется с задержкой",
+                Prefs.ANIM_PAUSE, 0, { "${it * 10} мс" }, seeks
+            ),
+            sliderRow(
+                "Тяжесть анимации", "Больше инерции: движение «тяжёлое», как на дорогих устройствах",
+                Prefs.ANIM_HEAVY, 0, { "$it%" }, seeks
+            ),
+            sliderRow(
+                "Скорость анимации", "Быстрее или медленнее",
+                Prefs.ANIM_SPEED, 50,
+                { String.format(java.util.Locale.US, "×%.1f", Math.pow(2.0, (it - 50) / 50.0)) }, seeks
+            ),
+            sliderRow(
+                "Скругление углов", "Радиус углов карточки при открытии",
+                Prefs.ANIM_RADIUS, 50, { "$it%" }, seeks
+            )
+        ), tall = true), cardLp())
+        addView(card(listOf(actionRow("Сбросить настройки анимаций") {
+            seeks.forEach { (sb, _, def) -> sb.progress = def }
+        })), cardLp())
         note("Иконка вырастает в карточку на весь экран и сжимается обратно при закрытии.")
     }
 
