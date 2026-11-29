@@ -303,6 +303,8 @@ class MainActivity : Activity() {
         launchAnim.speed = Math.pow(2.0, (sp - 50) / 50.0).toFloat()
         launchAnim.heavy = Prefs.getInt(this, Prefs.ANIM_HEAVY, 0) / 100f
         launchAnim.radiusK = Prefs.getInt(this, Prefs.ANIM_RADIUS, 50) / 50f
+        launchAnim.startW = Prefs.getInt(this, Prefs.ANIM_W, 56) / 100f
+        launchAnim.startH = Prefs.getInt(this, Prefs.ANIM_H, 31) / 100f
     }
 
     private fun cancelPendingStart() {
