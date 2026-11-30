@@ -39,6 +39,10 @@ object Prefs {
     const val ANIM_HEAVY = "anim_heavy"   // 0..100 → тяжесть 0..100%
     const val ANIM_SPEED = "anim_speed"   // 0..100 → ×0.5 … ×2.0 (50 = ×1.0)
     const val ANIM_RADIUS = "anim_radius" // 0..100 → скругление (50 = как на референсе)
+    const val WIN_STYLE = "win_style"     // куб настроек: стиль окон 0..3 (1 = размытие)
+    const val ICON_STYLE = "icon_style"   // 0..100 → скругление иконок
+    const val ICON_SIZE = "icon_size"     // 0..100 → размер иконок
+    const val ICON_MONO = "icon_mono"     // монохромные иконки
     const val ANIM_W = "anim_w"           // 0..100 → ширина карточки в момент появления, % (56 = как на референсе)
     const val ANIM_H = "anim_h"           // 0..100 → высота карточки в момент появления, % (31 = как на референсе)
 

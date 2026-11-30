@@ -25,7 +25,7 @@ class FolderView(ctx: Context, val folder: FolderItem) : View(ctx) {
                 val inset = cw * 0.175f
                 out.set(inset, 0f, w - inset, h - cw * 0.515f)
             } else {
-                val s = w * AppIconView.ICON
+                val s = w * IconStyle.size
                 out.set((w - s) / 2f, 0f, (w + s) / 2f, s)
             }
         }

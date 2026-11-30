@@ -141,7 +141,7 @@ class LaunchMotion {
         )
 
         // скругление: у иконки ~30%, дальше — по настройке; углы сохраняются и на весь экран
-        val iconR = from.width() * 0.30f
+        val iconR = from.width() * IconStyle.radius
         val cardR = w * 0.085f * radiusK
         val r0 = lerp(iconR, cardR, (ew * 2f).coerceAtMost(1f))
         val radius = r0.coerceAtMost(min(rect.width(), rect.height()) / 2f)

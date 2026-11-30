@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.net.Uri
 import androidx.core.graphics.drawable.toBitmap
 import java.io.File
+import java.util.Calendar
 import java.io.FileOutputStream
 import kotlin.math.max
 
@@ -31,6 +32,10 @@ object Backdrop {
 
     @Volatile
     var blurred: Bitmap? = null
+
+    /** Стиль окон (куб настроек): 0 — монохром, 1 — размытие, 2 — небо, 3 — время. */
+    @Volatile
+    var style = 1
 
     /** Почему не удалось загрузить обои (для сообщения пользователю). */
     @Volatile
@@ -197,6 +202,21 @@ object Backdrop {
         }
     }
 
+    /** Оттенок плашки по выбранному стилю окон. */
+    private fun tintArgb(hasBlur: Boolean): Int = when (style) {
+        0 -> Color.argb(78, 255, 255, 255)        // монохром: ровная матовая плашка без размытия
+        2 -> Color.argb(70, 175, 210, 255)        // небо: прозрачное стекло с голубым оттенком
+        3 -> {                                    // время: оттенок меняется в течение суток
+            when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+                in 5..8 -> Color.argb(70, 255, 185, 120)
+                in 9..16 -> Color.argb(40, 255, 255, 255)
+                in 17..20 -> Color.argb(72, 255, 140, 170)
+                else -> Color.argb(95, 70, 85, 160)
+            }
+        }
+        else -> Color.argb(if (hasBlur) 40 else 64, 255, 255, 255)
+    }
+
     /**
      * Рисует плашку со скруглением в dst (координаты canvas).
      * screen — где эта область находится на экране (чтобы взять нужный кусок обоев).
@@ -204,7 +224,7 @@ object Backdrop {
      */
     fun drawPlate(c: Canvas, dst: RectF, screen: RectF, radius: Float, alpha: Float = 1f, dark: Int = 0) {
         if (alpha <= 0f) return
-        val b = blurred
+        val b = if (style == 0) null else blurred
         c.save()
         path.reset()
         path.addRoundRect(dst, radius, radius, Path.Direction.CW)
@@ -221,8 +241,8 @@ object Backdrop {
             fillPaint.color = Color.argb((dark * alpha).toInt(), 0, 0, 0)
             c.drawRect(dst, fillPaint)
         }
-        val tint = if (b != null) 40 else 64
-        fillPaint.color = Color.argb((tint * alpha).toInt(), 255, 255, 255)
+        val t = tintArgb(b != null)
+        fillPaint.color = Color.argb((Color.alpha(t) * alpha).toInt(), Color.red(t), Color.green(t), Color.blue(t))
         c.drawRect(dst, fillPaint)
         c.restore()
     }

@@ -48,18 +48,18 @@ class AppIconView(
 
     private fun badgeActive() = showLabel && !app.system
 
-    private fun badgeR() = width * ICON * 0.19f
-    private fun badgeCx() = (width + width * ICON) / 2f - badgeR() * 0.4f
+    private fun badgeR() = width * IconStyle.size * 0.19f
+    private fun badgeCx() = (width + width * IconStyle.size) / 2f - badgeR() * 0.4f
     private fun badgeCy() = badgeR()
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         pivotX = w / 2f
-        pivotY = if (showLabel) w * ICON / 2f else h / 2f
+        pivotY = if (showLabel) w * IconStyle.size / 2f else h / 2f
     }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
-        val s = w * ICON
+        val s = w * IconStyle.size
         val top = if (showLabel) 0f else (height - s) / 2f
         dst.set((w - s) / 2f, top, (w + s) / 2f, top + s)
         c.drawBitmap(app.icon, src, dst, paint)
@@ -110,7 +110,7 @@ class AppIconView(
     private fun iconScreenRect(out: RectF) {
         val loc = IntArray(2)
         getLocationOnScreen(loc)
-        val s = width * ICON
+        val s = width * IconStyle.size
         val cx = loc[0] + width * scaleX / 2f
         val cy = loc[1] + (if (showLabel) s * scaleY / 2f else height * scaleY / 2f)
         out.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f)
@@ -128,7 +128,6 @@ class AppIconView(
         animate().scaleX(k).scaleY(k).setDuration(120).start()
     }
 
-    companion object { const val ICON = 0.655f }
 }
 
 /** Откуда последний раз запускали приложение (для анимаций запуска и закрытия). */

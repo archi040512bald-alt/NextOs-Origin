@@ -90,7 +90,7 @@ class GridPage(
         }
         outline.alpha = (110 * editP).toInt()
         outline.strokeWidth = cellW * 0.012f
-        val s = cellW * AppIconView.ICON
+        val s = cellW * IconStyle.size
         for (r in 0 until HomeLayout.ROWS) for (c in 0 until HomeLayout.COLS) {
             if (occ[r][c]) continue
             val left = gridL + c * cellW + (cellW - s) / 2f
