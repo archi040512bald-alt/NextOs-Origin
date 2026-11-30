@@ -29,6 +29,10 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
     // не видно (приложение закрывают, лаунчер возвращается на экран), анимация не «проматывается» вхолостую.
     private var started = false
     private var beginTime = 0L
+
+    // Пауза перед сжатием при закрытии «с полного экрана». В момент выхода поверх лаунчера ещё может
+    // висеть окно запускаемого приложения; без паузы сжатие проигрывается под ним и пользователь его не видит.
+    private var holdMs = 0L
     private var onEnd: (() -> Unit)? = null
 
     var speed: Float
@@ -66,7 +70,13 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
                 if (SystemClock.uptimeMillis() - beginTime > 1500L) hide() else postOnAnimation(this)
                 return
             }
-            val t = (SystemClock.uptimeMillis() - startTime).toFloat() * motion.speed.coerceAtLeast(0.1f)
+            val el = SystemClock.uptimeMillis() - startTime - (if (mode == Mode.CLOSE) holdMs else 0L)
+            if (el < 0L) { // удерживаем полноэкранную карточку
+                invalidate()
+                postOnAnimation(this)
+                return
+            }
+            val t = el.toFloat() * motion.speed.coerceAtLeast(0.1f)
             val total: Float
             if (mode == Mode.OPEN) {
                 motion.updateOpen(t)
@@ -109,9 +119,11 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
     }
 
     /** Закрытие: с полного экрана обратно в прямоугольник иконки. */
-    fun close(toRect: RectF, bmp: Bitmap?) {
+    fun close(toRect: RectF, bmp: Bitmap?, hold: Long = 0L) {
+        if (mode == Mode.CLOSE) return // закрытие уже идёт — не перезапускаем
         from.set(toRect)
         icon = bmp
+        holdMs = hold
         motion.startClose(1f, -1f)
         begin(Mode.CLOSE) { hide() }
     }
@@ -126,6 +138,7 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
             hide()
             return
         }
+        holdMs = 0L
         motion.startClose(motion.ew, motion.eh)
         begin(Mode.CLOSE) { hide() } // begin обнуляет отложенный запуск приложения
     }
