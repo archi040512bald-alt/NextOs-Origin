@@ -25,17 +25,49 @@ object IconShaper {
         c.clipPath(path)
         if (d is AdaptiveIconDrawable) {
             // слои 108dp, видимая часть 72dp
-            val layer = (SIZE * 108f / 72f).toInt()
+            var layer = (SIZE * 108f / 72f).toInt()
+            val bg = d.background
+            // «без подложки»: светлый (почти белый) фон не рисуем, а логотип чуть увеличиваем
+            val skipBg = IconStyle.noBg && isLight(bg)
+            if (skipBg) layer = (layer * 1.22f).toInt()
             val off = -(layer - SIZE) / 2
-            d.background?.let { it.setBounds(off, off, off + layer, off + layer); it.draw(c) }
+            if (!skipBg) bg?.let { it.setBounds(off, off, off + layer, off + layer); it.draw(c) }
             d.foreground?.let { it.setBounds(off, off, off + layer, off + layer); it.draw(c) }
         } else {
-            c.drawColor(Color.WHITE)
+            if (!IconStyle.noBg) c.drawColor(Color.WHITE)
             val inset = (SIZE * 0.14f).toInt()
             d.setBounds(inset, inset, SIZE - inset, SIZE - inset)
             d.draw(c)
         }
         return if (IconStyle.mono) gray(bmp) else bmp
+    }
+
+    /** Светлый ли фон: считаем средний цвет непрозрачных пикселей на маленьком рисунке. */
+    private fun isLight(bg: Drawable?): Boolean {
+        if (bg == null) return false
+        val n = 8
+        val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        bg.setBounds(0, 0, n, n)
+        bg.draw(Canvas(b))
+        var r = 0L
+        var g = 0L
+        var bl = 0L
+        var cnt = 0
+        for (x in 0 until n) for (y in 0 until n) {
+            val px = b.getPixel(x, y)
+            if (Color.alpha(px) > 200) {
+                r += Color.red(px)
+                g += Color.green(px)
+                bl += Color.blue(px)
+                cnt++
+            }
+        }
+        b.recycle()
+        if (cnt < n * n / 2) return false
+        val ar = r / cnt
+        val ag = g / cnt
+        val ab = bl / cnt
+        return ar >= 225 && ag >= 225 && ab >= 225 && maxOf(ar, ag, ab) - minOf(ar, ag, ab) <= 20
     }
 
     /** Монохромный вариант иконки (стиль «Монохром» в кубе настроек). */

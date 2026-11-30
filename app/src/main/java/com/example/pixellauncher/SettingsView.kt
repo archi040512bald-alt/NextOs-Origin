@@ -43,6 +43,7 @@ object Prefs {
     const val ICON_STYLE = "icon_style"   // 0..100 → скругление иконок
     const val ICON_SIZE = "icon_size"     // 0..100 → размер иконок
     const val ICON_MONO = "icon_mono"     // монохромные иконки
+    const val ICON_NOBG = "icon_nobg"     // убрать белую подложку у иконок
     const val ANIM_W = "anim_w"           // 0..100 → ширина карточки в момент появления, % (56 = как на референсе)
     const val ANIM_H = "anim_h"           // 0..100 → высота карточки в момент появления, % (31 = как на референсе)
 

@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -178,6 +179,25 @@ class CubeSheet(ctx: Context, private val host: Host) : FrameLayout(ctx) {
             line.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
         b.addView(line)
+
+        // убрать белую подложку у иконок
+        val sw = Switch(context).apply { isChecked = Prefs.get(context, Prefs.ICON_NOBG, false) }
+        val swLabel = TextView(context).apply {
+            text = "Без белой подложки"
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 30f * u)
+            setTextColor(TEXT)
+        }
+        val swRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        swRow.addView(swLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        swRow.addView(sw)
+        sw.setOnCheckedChangeListener { _, v ->
+            Prefs.set(context, Prefs.ICON_NOBG, v)
+            host.onIconsChanged(true)
+        }
+        b.addView(swRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(18f) })
         col.addView(b, LinearLayout.LayoutParams(-1, -2))
         updatePreviews()
         return col
