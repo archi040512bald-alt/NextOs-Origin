@@ -24,6 +24,11 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
 
     private var mode = Mode.NONE
     private var startTime = 0L
+
+    // Отсчёт анимации начинается с ПЕРВОЙ реально нарисованной кадра. Если окно в момент старта ещё
+    // не видно (приложение закрывают, лаунчер возвращается на экран), анимация не «проматывается» вхолостую.
+    private var started = false
+    private var beginTime = 0L
     private var onEnd: (() -> Unit)? = null
 
     var speed: Float
@@ -56,6 +61,11 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
     private val tick = object : Runnable {
         override fun run() {
             if (mode == Mode.NONE) return
+            if (!started) {
+                // ждём, пока окно покажут; если так и не показали — не держим карточку
+                if (SystemClock.uptimeMillis() - beginTime > 1500L) hide() else postOnAnimation(this)
+                return
+            }
             val t = (SystemClock.uptimeMillis() - startTime).toFloat() * motion.speed.coerceAtLeast(0.1f)
             val total: Float
             if (mode == Mode.OPEN) {
@@ -75,7 +85,9 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
         mode = m
         onEnd = end
         visibility = VISIBLE
-        startTime = SystemClock.uptimeMillis()
+        started = false
+        beginTime = SystemClock.uptimeMillis()
+        startTime = beginTime
         if (m == Mode.OPEN) motion.updateOpen(0f) else motion.updateClose(0f)
         invalidate()
         postOnAnimation(tick)
@@ -126,7 +138,16 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
         motion.reset()
     }
 
+    override fun onDetachedFromWindow() {
+        removeCallbacks(tick)
+        super.onDetachedFromWindow()
+    }
+
     override fun onDraw(c: Canvas) {
+        if (!started && mode != Mode.NONE) { // первый реально показанный кадр — с него идёт время анимации
+            started = true
+            startTime = SystemClock.uptimeMillis()
+        }
         if (mode == Mode.NONE && !motion.cardVisible) return
         motion.draw(c, from, width.toFloat(), height.toFloat(), icon)
     }
