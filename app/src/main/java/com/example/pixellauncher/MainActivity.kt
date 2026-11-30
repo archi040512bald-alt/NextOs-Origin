@@ -22,6 +22,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQ_WALLPAPER = 7
+        const val CLOSE_HOLD = 140L // пауза перед сжатием карточки при выходе из приложения
     }
 
     private lateinit var root: FrameLayout
@@ -230,9 +231,12 @@ class MainActivity : Activity() {
             pendingClose = false
             val r = RectF(LaunchSource.rect)
             if (r.isEmpty || !Prefs.get(this, Prefs.ANIM, true)) launchAnim.hide()
-            else launchAnim.close(r, LaunchSource.icon)
+            else launchAnim.close(r, LaunchSource.icon, CLOSE_HOLD)
         } else if (launchAnim.isShown2 && !launchAnim.running && pendingStart == null) {
-            launchAnim.hide() // страховка: карточка не должна зависнуть поверх рабочего стола
+            // карточка зависла поверх рабочего стола: не убираем мгновенно, а сжимаем в иконку
+            val r = RectF(LaunchSource.rect)
+            if (r.isEmpty || !Prefs.get(this, Prefs.ANIM, true)) launchAnim.hide()
+            else launchAnim.close(r, LaunchSource.icon, CLOSE_HOLD)
         }
     }
 
@@ -341,7 +345,7 @@ class MainActivity : Activity() {
             pendingClose && launchAnim.isShown2 && !launchAnim.running -> {
                 // вышли, пока приложение ещё грузится под полноэкранной карточкой
                 pendingClose = false
-                launchAnim.close(RectF(LaunchSource.rect), LaunchSource.icon)
+                launchAnim.close(RectF(LaunchSource.rect), LaunchSource.icon, CLOSE_HOLD)
             }
             overlay != null -> closeFolder()
             home.editing -> home.exitEdit()
