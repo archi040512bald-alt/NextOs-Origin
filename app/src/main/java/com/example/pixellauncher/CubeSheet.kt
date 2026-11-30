@@ -184,7 +184,7 @@ class CubeSheet(ctx: Context, private val host: Host) : FrameLayout(ctx) {
     }
 
     private fun updatePreviews() {
-        previews.forEach { it.style = styleV; it.size = sizeV; it.selected = (it.mono == mono); it.invalidate() }
+        previews.forEach { it.style = styleV; it.size = sizeV; it.chosen = (it.mono == mono); it.invalidate() }
     }
 }
 
@@ -243,7 +243,7 @@ private class CubeIconView(ctx: Context, private val kind: Int) : View(ctx) {
 private class IconPreviewView(ctx: Context, val mono: Boolean) : View(ctx) {
     var style = 38
     var size = 52
-    var selected = false
+    var chosen = false // не называем selected: конфликт с View.setSelected
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
@@ -255,7 +255,7 @@ private class IconPreviewView(ctx: Context, val mono: Boolean) : View(ctx) {
         p.style = Paint.Style.FILL
         p.color = Color.parseColor("#F4F6FC")
         c.drawRoundRect(rect, w * 0.28f, w * 0.28f, p)
-        if (selected) {
+        if (chosen) {
             p.style = Paint.Style.STROKE
             p.strokeWidth = w * 0.045f
             p.color = Color.parseColor("#5B8DEF")
