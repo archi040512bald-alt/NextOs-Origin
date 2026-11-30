@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var launchAnim: LaunchAnimView
     private var overlay: FolderOverlay? = null
     private var settings: SettingsView? = null
+    private var cube: CubeSheet? = null
     private var pendingClose = false
     private var pendingStart: Runnable? = null // отложенный запуск (настройка «Пауза перед запуском»)
 
@@ -76,6 +77,8 @@ class MainActivity : Activity() {
         home.onUninstall = ::uninstall
         home.dockPlate = Prefs.get(this, Prefs.DOCK_PLATE, true)
 
+        IconStyle.load(this)
+        Backdrop.style = Prefs.getInt(this, Prefs.WIN_STYLE, 1)
         loadApps()
         loadBackdrop()
 
@@ -251,10 +254,42 @@ class MainActivity : Activity() {
     private fun onEditAction(i: Int) {
         when (i) {
             0 -> Toast.makeText(this, "Комплект — скоро", Toast.LENGTH_SHORT).show()
-            1 -> Toast.makeText(this, "Куб настройки — скоро", Toast.LENGTH_SHORT).show()
+            1 -> openCube()
             2 -> Toast.makeText(this, "Куб взаимодействия — скоро", Toast.LENGTH_SHORT).show()
             else -> openSettings()
         }
+    }
+
+    // ---- куб настройки ----
+
+    private fun openCube() {
+        if (cube != null) return
+        home.exitEdit() // выходим из режима редактирования, чтобы видеть рабочий стол
+        val v = CubeSheet(this, object : CubeSheet.Host {
+            override fun onWindowStyle(style: Int) {
+                Backdrop.style = style
+                home.invalidate()
+            }
+
+            override fun onIconsChanged(commit: Boolean) {
+                IconStyle.load(this@MainActivity)
+                loadApps() // иконки перерисовываются с новым скруглением, размером и цветом
+            }
+
+            override fun close() = closeCube()
+        })
+        cube = v
+        root.addView(v, root.indexOfChild(launchAnim), FrameLayout.LayoutParams(-1, -1))
+        v.alpha = 0f
+        v.translationY = resources.displayMetrics.heightPixels * 0.05f
+        v.animate().alpha(1f).translationY(0f).setDuration(240).start()
+    }
+
+    private fun closeCube() {
+        val v = cube ?: return
+        cube = null
+        v.animate().alpha(0f).translationY(resources.displayMetrics.heightPixels * 0.04f)
+            .setDuration(180).withEndAction { root.removeView(v) }.start()
     }
 
     // ---- экран настроек ----
@@ -337,6 +372,7 @@ class MainActivity : Activity() {
     private fun back() {
         when {
             settings != null -> if (settings?.handleBack() != true) closeSettings()
+            cube != null -> closeCube()
             launchAnim.opening -> launchAnim.cancelOpen() // вышли во время запуска — не запускаем
             pendingStart != null -> { // вышли во время паузы: приложение не запускаем
                 cancelPendingStart()
@@ -359,6 +395,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         closeSettings() // Home закрывает экран настроек целиком
+        closeCube()
         back() // нажатие Home
     }
 }
