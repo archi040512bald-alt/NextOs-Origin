@@ -31,6 +31,7 @@ class CubeSheet(ctx: Context, private val host: Host) : FrameLayout(ctx) {
     interface Host {
         fun onWindowStyle(style: Int)
         fun onIconsChanged(commit: Boolean)
+        fun onIconSize(v: Int) // размер иконок: применяется сразу, без перезагрузки
         fun close()
     }
 
@@ -147,11 +148,11 @@ class CubeSheet(ctx: Context, private val host: Host) : FrameLayout(ctx) {
             updatePreviews()
             if (commit) host.onIconsChanged(true)
         }
-        s2.onChange = { v, commit ->
+        s2.onChange = { v, _ ->
             sizeV = v
             Prefs.setInt(context, Prefs.ICON_SIZE, v)
             updatePreviews()
-            if (commit) host.onIconsChanged(true)
+            host.onIconSize(v)
         }
         a.addView(s1, LinearLayout.LayoutParams(-1, px(112f)).apply { topMargin = px(22f) })
         a.addView(s2, LinearLayout.LayoutParams(-1, px(112f)).apply { topMargin = px(16f) })

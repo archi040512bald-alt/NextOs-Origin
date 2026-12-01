@@ -10,7 +10,7 @@ object IconStyle {
     @Volatile var noBg = false    // убрать белую подложку (светлый фон иконки)
 
     fun radiusOf(v: Int) = 0.18f + 0.32f * v / 100f
-    fun sizeOf(v: Int) = 0.50f + 0.30f * v / 100f
+    fun sizeOf(v: Int) = 0.42f + 0.45f * v / 100f // 0 → 0.42, 52 → 0.65 (как раньше), 100 → 0.87
 
     fun styleLabel(v: Int) = when {
         v < 34 -> "Квадратные"

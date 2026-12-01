@@ -134,6 +134,14 @@ class HomeLayout(ctx: Context) : ViewGroup(ctx) {
 
     fun goToFirstPage() = pages.snapTo(0)
 
+    /** Перерисовать все иконки (например, после смены размера) без пересоздания рабочего стола. */
+    fun refreshIcons() = invalidateDeep(this)
+
+    private fun invalidateDeep(v: View) {
+        v.invalidate()
+        if (v is ViewGroup) for (i in 0 until v.childCount) invalidateDeep(v.getChildAt(i))
+    }
+
     fun setContent(newItems: List<Item>, newDock: List<AppInfo>) {
         items = ArrayList(newItems)
         dock = ArrayList(newDock)

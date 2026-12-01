@@ -11,6 +11,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.pow
 
 /** Иконка + подпись. Размеры считаются от ширины ячейки. */
 class AppIconView(
@@ -64,7 +65,7 @@ class AppIconView(
         dst.set((w - s) / 2f, top, (w + s) / 2f, top + s)
         c.drawBitmap(app.icon, src, dst, paint)
         if (showLabel) {
-            text.textSize = w * 0.14f
+            text.textSize = w * 0.14f * (IconStyle.size / 0.655f).coerceIn(0.7f, 1.4f).pow(0.5f)
             val label = TextUtils.ellipsize(app.label, text, w * 0.96f, TextUtils.TruncateAt.END).toString()
             c.drawText(label, w / 2f, s + w * 0.19f, text)
         }
