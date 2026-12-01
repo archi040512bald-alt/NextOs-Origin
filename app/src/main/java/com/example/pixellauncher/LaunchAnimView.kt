@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RectF
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 
 /**
@@ -53,7 +54,7 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
 
     init {
         visibility = GONE
-        isClickable = true // пока идёт анимация, касания не проходят к рабочему столу
+        isClickable = false // касания мимо карточки проходят к рабочему столу (см. onTouchEvent)
     }
 
     val isShown2: Boolean get() = visibility == VISIBLE
@@ -149,6 +150,19 @@ class LaunchAnimView(ctx: Context) : View(ctx) {
         onEnd = null
         visibility = GONE
         motion.reset()
+    }
+
+    private val hit = RectF()
+
+    /**
+     * Карточка поглощает касания только там, где она закрывает экран. Всё остальное достаётся
+     * иконкам под ней, поэтому другое приложение можно запустить прямо во время анимации.
+     */
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN) return true // продолжение уже принятого касания
+        if (mode == Mode.NONE && !motion.cardVisible) return false
+        motion.currentRect(from, width.toFloat(), height.toFloat(), hit)
+        return hit.contains(e.x, e.y)
     }
 
     override fun onDetachedFromWindow() {

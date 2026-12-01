@@ -115,6 +115,19 @@ class LaunchMotion {
         }
     }
 
+    /** Где карточка находится сейчас (для проверки касаний). */
+    fun currentRect(from: RectF, w: Float, h: Float, out: RectF) {
+        if (!cardVisible) {
+            val s = from.width() * iconScale
+            out.set(from.centerX() - s / 2f, from.centerY() - s / 2f, from.centerX() + s / 2f, from.centerY() + s / 2f)
+        } else {
+            out.set(
+                lerp(from.left, 0f, ew), lerp(from.top, 0f, eh),
+                lerp(from.right, w, ew), lerp(from.bottom, h, eh)
+            )
+        }
+    }
+
     /**
      * Рисует карточку в области w × h (координаты canvas = координаты «экрана»).
      * from — прямоугольник иконки в тех же координатах.
