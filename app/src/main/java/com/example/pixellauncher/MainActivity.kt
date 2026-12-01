@@ -276,6 +276,11 @@ class MainActivity : Activity() {
                 loadApps() // иконки перерисовываются с новым скруглением, размером и цветом
             }
 
+            override fun onIconSize(v: Int) {
+                IconStyle.size = IconStyle.sizeOf(v)
+                home.refreshIcons()
+            }
+
             override fun close() = closeCube()
         })
         cube = v
