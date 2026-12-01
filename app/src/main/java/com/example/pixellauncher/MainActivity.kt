@@ -164,7 +164,9 @@ class MainActivity : Activity() {
     }
 
     private fun launch(a: AppInfo) {
-        if (launchAnim.isShown2) return // уже идёт запуск
+        // Новый запуск во время анимации/паузы другого приложения: тот запуск отменяется,
+        // а карточка начинает открываться из новой иконки.
+        cancelPendingStart()
         if (!Prefs.get(this, Prefs.ANIM, true)) { // анимации выключены в настройках
             closeFolder()
             startApp(a)
