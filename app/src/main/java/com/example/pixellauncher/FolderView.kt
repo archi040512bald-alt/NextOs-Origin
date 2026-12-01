@@ -10,6 +10,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
 import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * Папка на рабочем столе: большая (2x2, превью 2x2 или 3x3) или маленькая (1x1, превью 3x3).
@@ -66,13 +67,21 @@ class FolderView(ctx: Context, val folder: FolderItem) : View(ctx) {
 
         // параметры превью: k x k иконок
         val k: Int
-        val s: Float
-        val pad: Float
+        val sBase: Float
+        val padBase: Float
         when {
-            !big -> { k = 3; s = pw * 0.22f; pad = pw * 0.115f }
-            folder.apps.size <= 4 -> { k = 2; s = pw * 0.378f; pad = pw * 0.075f }
-            else -> { k = 3; s = pw * 0.262f; pad = pw * 0.056f }
+            !big -> { k = 3; sBase = pw * 0.22f; padBase = pw * 0.115f }
+            folder.apps.size <= 4 -> { k = 2; sBase = pw * 0.378f; padBase = pw * 0.075f }
+            else -> { k = 3; sBase = pw * 0.262f; padBase = pw * 0.056f }
         }
+        // размер иконок из настроек: у большой папки плашка постоянная, поэтому масштабируем сами иконки
+        // (у маленькой папки 1x1 уже масштабируется сама плашка)
+        val f = if (big) (IconStyle.size / 0.655f).coerceIn(0.6f, 1.6f) else 1f
+        val padMin = padBase * 0.4f
+        val gapMin = pw * 0.035f
+        val sMax = (pw - 2 * padMin - (k - 1) * gapMin) / k
+        val s = (sBase * f).coerceAtMost(sMax)
+        val pad = ((pw - k * s - (k - 1) * gapMin) / 2f).coerceIn(padMin, padBase)
         val gapX = (pw - 2 * pad - k * s) / (k - 1)
         val gapY = (ph - 2 * pad - k * s) / (k - 1)
 
@@ -84,7 +93,7 @@ class FolderView(ctx: Context, val folder: FolderItem) : View(ctx) {
             c.drawBitmap(app.icon, srcR, dst, iconPaint)
         }
 
-        text.textSize = cellW() * 0.14f
+        text.textSize = cellW() * 0.14f * (IconStyle.size / 0.655f).coerceIn(0.7f, 1.4f).pow(0.5f)
         val label = TextUtils.ellipsize(folder.title, text, plate.width(), TextUtils.TruncateAt.END).toString()
         c.drawText(label, width / 2f, plate.bottom + cellW() * 0.18f, text)
     }
