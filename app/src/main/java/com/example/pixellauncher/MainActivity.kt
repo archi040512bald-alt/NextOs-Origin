@@ -351,6 +351,7 @@ class MainActivity : Activity() {
         launchAnim.radiusK = Prefs.getInt(this, Prefs.ANIM_RADIUS, 50) / 50f
         launchAnim.startW = Prefs.getInt(this, Prefs.ANIM_W, 56) / 100f
         launchAnim.startH = Prefs.getInt(this, Prefs.ANIM_H, 31) / 100f
+        launchAnim.zoom = Prefs.getInt(this, Prefs.ANIM_ZOOM, 100) / 100f
     }
 
     private fun cancelPendingStart() {
@@ -385,7 +386,7 @@ class MainActivity : Activity() {
                 cancelPendingStart()
                 launchAnim.close(RectF(LaunchSource.rect), LaunchSource.icon)
             }
-            pendingClose && launchAnim.isShown2 && !launchAnim.running -> {
+            pendingClose && launchAnim.isShown2 -> {
                 // вышли, пока приложение ещё грузится под полноэкранной карточкой
                 pendingClose = false
                 launchAnim.close(RectF(LaunchSource.rect), LaunchSource.icon, CLOSE_HOLD)
