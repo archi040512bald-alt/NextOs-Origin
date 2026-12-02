@@ -91,6 +91,7 @@ class AnimPreviewView(ctx: Context) : View(ctx) {
         motion.radiusK = Prefs.getInt(c, Prefs.ANIM_RADIUS, 50) / 50f
         motion.startW = Prefs.getInt(c, Prefs.ANIM_W, 56) / 100f
         motion.startH = Prefs.getInt(c, Prefs.ANIM_H, 31) / 100f
+        motion.zoom = Prefs.getInt(c, Prefs.ANIM_ZOOM, 100) / 100f
         holdMs = Prefs.getInt(c, Prefs.ANIM_PAUSE, 0) * 10L + 450L
     }
 

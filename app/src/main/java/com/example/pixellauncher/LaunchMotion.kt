@@ -27,6 +27,7 @@ class LaunchMotion {
     var radiusK = 1f
     var startW = 0.56f
     var startH = 0.31f
+    var zoom = 1f          // зум 0..1: 1 — карточка вырастает из иконки, 0 — без зума (плавно появляется на весь экран)
 
     var ew = 0f            // прогресс по ширине: 0 — иконка, 1 — экран
         private set
@@ -36,6 +37,9 @@ class LaunchMotion {
         private set
     var iconScale = 1f
         private set
+
+    private var prog = 1f      // прогресс появления карточки 0..1 (для плавного появления при малом зуме)
+    private val eff = RectF()
 
     private var closeW = 1f
     private var closeH = -1f
@@ -84,11 +88,13 @@ class LaunchMotion {
             iconScale = 1f + 0.12f * (t / pop).pow(1f + heavy)
             ew = 0f
             eh = 0f
+            prog = 0f
             return
         }
         cardVisible = true
         iconScale = 1f
         val x = ((t - pop) / cardMs()).coerceIn(0f, 1f)
+        prog = x
         // тяжесть искажает только время: карточка дольше «раскачивается», но проходит тот же путь
         val a = x.pow(1f + 1.4f * heavy) * BASE_CARD_MS
         var w = 1f - (1f - startW) * exp(-a / 45f)
@@ -106,6 +112,7 @@ class LaunchMotion {
         val cm = closeMs()
         val v = (t / cm).coerceIn(0f, 1f)
         val k = 1f - closeEase.getInterpolation(v)
+        prog = k
         ew = closeW * k
         eh = if (closeH < 0f) ew.pow(1.35f) else closeH * k
         iconScale = if (t <= cm) 1f
@@ -115,15 +122,26 @@ class LaunchMotion {
         }
     }
 
+    /** Откуда растёт карточка: при зуме < 1 начало смещается от иконки к целому экрану. */
+    private fun effFrom(from: RectF, w: Float, h: Float): RectF {
+        if (zoom >= 0.999f) return from
+        eff.set(
+            lerp(0f, from.left, zoom), lerp(0f, from.top, zoom),
+            lerp(w, from.right, zoom), lerp(h, from.bottom, zoom)
+        )
+        return eff
+    }
+
     /** Где карточка находится сейчас (для проверки касаний). */
     fun currentRect(from: RectF, w: Float, h: Float, out: RectF) {
         if (!cardVisible) {
             val s = from.width() * iconScale
             out.set(from.centerX() - s / 2f, from.centerY() - s / 2f, from.centerX() + s / 2f, from.centerY() + s / 2f)
         } else {
+            val f = effFrom(from, w, h)
             out.set(
-                lerp(from.left, 0f, ew), lerp(from.top, 0f, eh),
-                lerp(from.right, w, ew), lerp(from.bottom, h, eh)
+                lerp(f.left, 0f, ew), lerp(f.top, 0f, eh),
+                lerp(f.right, w, ew), lerp(f.bottom, h, eh)
             )
         }
     }
@@ -148,13 +166,17 @@ class LaunchMotion {
         }
 
         // положение карточки: каждая сторона едет к краю со своим прогрессом
+        val ef = effFrom(from, w, h)
         rect.set(
-            lerp(from.left, 0f, ew), lerp(from.top, 0f, eh),
-            lerp(from.right, w, ew), lerp(from.bottom, h, eh)
+            lerp(ef.left, 0f, ew), lerp(ef.top, 0f, eh),
+            lerp(ef.right, w, ew), lerp(ef.bottom, h, eh)
         )
+        // при зуме < 1 карточка плавно проявляется, а не «выскакивает» на весь экран
+        val aCard = zoom + (1f - zoom) * smooth(0f, 0.6f, prog)
+        cardPaint.alpha = (255 * aCard).toInt()
 
         // скругление: у иконки ~30%, дальше — по настройке; углы сохраняются и на весь экран
-        val iconR = from.width() * IconStyle.radius
+        val iconR = ef.width() * IconStyle.radius
         val cardR = w * 0.085f * radiusK
         val r0 = lerp(iconR, cardR, (ew * 2f).coerceAtMost(1f))
         val radius = r0.coerceAtMost(min(rect.width(), rect.height()) / 2f)
@@ -177,7 +199,7 @@ class LaunchMotion {
             }
             val gx = rect.centerX()
             dst.set(gx - gs / 2f, gy - gs / 2f, gx + gs / 2f, gy + gs / 2f)
-            iconPaint.alpha = (255 * ghostA).toInt()
+            iconPaint.alpha = (255 * ghostA * aCard).toInt()
             c.drawBitmap(bmp, src, dst, iconPaint)
         }
 
@@ -189,7 +211,7 @@ class LaunchMotion {
                 rect.centerX() - ls / 2f, rect.centerY() - ls / 2f,
                 rect.centerX() + ls / 2f, rect.centerY() + ls / 2f
             )
-            iconPaint.alpha = (255 * mainA).toInt()
+            iconPaint.alpha = (255 * mainA * aCard).toInt()
             c.drawBitmap(bmp, src, dst, iconPaint)
         }
         iconPaint.alpha = 255

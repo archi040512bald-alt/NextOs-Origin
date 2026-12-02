@@ -44,6 +44,7 @@ object Prefs {
     const val ICON_SIZE = "icon_size"     // 0..100 → размер иконок
     const val ICON_MONO = "icon_mono"     // монохромные иконки
     const val ICON_NOBG = "icon_nobg"     // убрать белую подложку у иконок
+    const val ANIM_ZOOM = "anim_zoom"     // 0..100 → зум карточки, % (100 = вырастает из иконки)
     const val ANIM_W = "anim_w"           // 0..100 → ширина карточки в момент появления, % (56 = как на референсе)
     const val ANIM_H = "anim_h"           // 0..100 → высота карточки в момент появления, % (31 = как на референсе)
 
@@ -357,6 +358,10 @@ class SettingsView(ctx: Context, private val host: Host) : FrameLayout(ctx) {
             sliderRow(
                 "Тяжесть анимации", "Инерция: медленный разгон и мягкое затухание. Размер карточки не меняется",
                 Prefs.ANIM_HEAVY, 0, { "$it%" }, seeks, changed
+            ),
+            sliderRow(
+                "Зум", "100% — карточка вырастает из иконки, 0% — без зума: плавно появляется сразу на весь экран",
+                Prefs.ANIM_ZOOM, 100, { "$it%" }, seeks, changed
             ),
             sliderRow(
                 "Скорость анимации", "Быстрее или медленнее",
